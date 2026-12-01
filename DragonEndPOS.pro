@@ -15,9 +15,11 @@ SOURCES += \
     ui/dashboardpage.cpp \
     ui/loginpage.cpp \
     ui/mainwindow.cpp \
+    ui/managermenupage.cpp \
     ui/menupage.cpp \
     ui/orderdetailsdialog.cpp \
-    ui/orderqueuepage.cpp
+    ui/orderqueuepage.cpp \
+    ui/pickuppage.cpp
 
 HEADERS += \
     controls/authservice.h \
@@ -30,9 +32,11 @@ HEADERS += \
     ui/dashboardpage.h \
     ui/loginpage.h \
     ui/mainwindow.h \
+    ui/managermenupage.h \
     ui/menupage.h \
     ui/orderdetailsdialog.h \
     ui/orderqueuepage.h \
+    ui/pickuppage.h \
     users/admin.h \
     users/cashier.h \
     users/customer.h \

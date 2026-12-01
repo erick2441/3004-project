@@ -201,11 +201,22 @@
            </widget>
           </item>
           <item>
-           <widget class="QPushButton" name="viewCurrentOrderButton">
-            <property name="text">
-             <string>View Order Details</string>
-            </property>
-           </widget>
+           <layout class="QHBoxLayout" name="currentOrderActions">
+            <item>
+             <widget class="QPushButton" name="viewCurrentOrderButton">
+              <property name="text">
+               <string>View Order Details</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="cancelCurrentOrderButton">
+              <property name="text">
+               <string>Cancel Order</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
          </layout>
         </widget>
@@ -275,6 +286,11 @@
             <column>
              <property name="text">
               <string>Final total</string>
+             </property>
+            </column>
+            <column>
+             <property name="text">
+              <string>Credit received</string>
              </property>
             </column>
            </widget>

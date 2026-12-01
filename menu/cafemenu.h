@@ -33,6 +33,10 @@ public:
         //returns a read-only reference to the cafe's default menu items and their recipes
         return items;
     }
+
+    void setPriceCents(std::size_t index, int cents) {
+        items.at(index).setPriceCents(cents);
+    }
 };
 
 #endif

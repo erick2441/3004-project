@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QScreen>
 #include <QTimer>
+#include <memory>
 #include "defaultusers.h"
 #include "authservice.h"
 #include "orderservice.h"
@@ -21,7 +22,7 @@ public:
     ~MainWindow();
 
 private:
-    Ui::MainWindow *ui;
+    std::unique_ptr<Ui::MainWindow> ui;
     DefaultUsers defaultUsers;
     AuthService authService;
     OrderService orderService;

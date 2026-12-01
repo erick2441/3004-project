@@ -120,6 +120,7 @@ public:
         std::string source;
         std::string status;
         int finalTotalCents = 0;
+        int accountCreditReceivedCents = 0;
     };
 
     std::vector<OrderHistoryInfo> getCurrentCustomerOrderHistory() const {
@@ -146,6 +147,7 @@ public:
             info.source = order.getPurchaseTypeName();
             info.status = order.getStatusName();
             info.finalTotalCents = order.getFinalPriceCents();
+            info.accountCreditReceivedCents = order.getAccountCreditReceivedCents();
             result.push_back(info);
         }
         return result;

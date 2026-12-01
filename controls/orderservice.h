@@ -6,7 +6,8 @@
 #include <vector>
 #include <algorithm>
 #include <memory>
-#include <limits>
+#include <climits>
+#include <utility>
 
 #include "customer.h"
 #include "order.h"
@@ -15,8 +16,7 @@
 
 /*
  *
- * "All data is held in memory only (no database in this deliverable). Store
- * the data objects in memory."
+ * Holds the order and menu data in memory.
  */
 class OrderService {
 private:
@@ -31,13 +31,32 @@ private:
     {
         //calculates the subtotal limit used to keep taxed order totals within the integer range
         return static_cast<int>(
-            static_cast<long long>(std::numeric_limits<int>::max()) * 100 /
+            static_cast<long long>(INT_MAX) * 100 /
             (100 + TAX_RATE_PERCENT)
         );
     }
 
     std::vector<std::shared_ptr<Order>> orders;
     std::vector<Customer*> customers;
+
+    static void requireCashier(const AuthService& auth) {
+        if (auth.getCurrentRole() != "cashier" || auth.getCurrentUsername().empty()) {
+            throw std::logic_error("Sign in as a cashier to access orders ready for pickup.");
+        }
+    }
+
+    static void requireManager(const AuthService& auth) {
+        if (auth.getCurrentRole() != "manager" || auth.getCurrentUsername().empty()) {
+            throw std::logic_error("Sign in as a manager to manage the menu.");
+        }
+    }
+
+    Order* findStoredOrder(int number) const {
+        for (const auto& order : orders) {
+            if (order->getOrderNumber() == number) return order.get();
+        }
+        return nullptr;
+    }
 
     Customer* findCustomer(const std::string& username) const {
         //finds a registered customer by username or returns null when no match exists
@@ -84,6 +103,7 @@ public:
         int pointsEarned = 0;
         int accountCreditReceivedCents = 0;
         int pointsReturned = 0;
+        bool canCancel = false;
     };
 
     std::vector<Order> getOrders() const
@@ -143,9 +163,6 @@ public:
     /*
      *
      * "Display the current order (In Progress or Completed)."
-     *
-     * "Orders placed in this prototype cannot reach Picked Up or Cancelled, so
-     * they remain as a current order and do not update the order history."
      */
     const Order* getCurrentOrder(const std::string& username) const
     {
@@ -168,13 +185,7 @@ public:
     const Order* findOrder(int number) const
     {
         //finds a stored order by number or returns null when it cannot be found
-        for (const auto& order : orders) {
-            if (order->getOrderNumber() == number) {
-                return order.get();
-            }
-        }
-
-        return nullptr;
+        return findStoredOrder(number);
     }
 
     /*
@@ -241,27 +252,55 @@ public:
      * state."
      */
     bool completeOrder(int number) {
-        //completes an in-progress order and credits eligible loyalty points to its customer once
-        for (const auto& order : orders) {
-            if (order->getOrderNumber() == number) {
-                if (order->getStatus() != Order::Status::InProgress) {
-                    return false;
-                }
+        Order* order = findStoredOrder(number);
+        if (!order || order->getStatus() != Order::Status::InProgress) return false;
 
-                Customer* customer =
-                    findCustomer(order->getCustomerUsername());
-
-                if (customer) {
-                    customer->earnLoyaltyPoints(
-                        order->getPointsEarned()
-                    );
-                }
-
-                return order->complete();
-            }
+        Customer* customer = findCustomer(order->getCustomerUsername());
+        const int pointsEarned = order->getPointsEarned();
+        if (customer && pointsEarned > INT_MAX - customer->getLoyaltyPoints()) {
+            throw std::logic_error("The award would exceed the account's points limit.");
         }
 
-        return false;
+        if (!order->complete()) return false;
+        if (customer) customer->earnLoyaltyPoints(pointsEarned);
+        return true;
+    }
+
+    void cancelCurrentOrder(const AuthService& auth, int orderNumber) {
+        if (auth.getCurrentRole() != "customer" || auth.getCurrentUsername().empty()) {
+            throw std::logic_error("Sign in as a customer to cancel an order.");
+        }
+
+        Customer* customer = findCustomer(auth.getCurrentUsername());
+        if (!customer) {
+            throw std::logic_error("The signed-in customer is not registered.");
+        }
+
+        const auto order = std::find_if(customer->orders.begin(), customer->orders.end(),
+            [orderNumber](const std::shared_ptr<Order>& candidate) {
+                return candidate->getOrderNumber() == orderNumber;
+            });
+        if (order == customer->orders.end() || !(*order)->canCancel()) {
+            throw std::logic_error("This order is no longer available to cancel.");
+        }
+
+        Order& current = **order;
+        const int awardedPoints = current.getStatus() == Order::Status::Completed
+            ? current.getPointsEarned() : 0;
+        const long long points = static_cast<long long>(customer->loyaltyPoints)
+            + current.getPointsRedeemed() - awardedPoints;
+        const long long credit = static_cast<long long>(customer->accountCreditCents)
+            + current.getAccountCreditUsedCents() + current.getAmountChargedCents();
+        if (points < 0 || points > INT_MAX || credit > INT_MAX) {
+            throw std::logic_error("The refund would leave an invalid account balance.");
+        }
+
+        // Validate both balances before changing the order or the customer.
+        if (!current.cancel()) {
+            throw std::logic_error("This order is no longer available to cancel.");
+        }
+        customer->loyaltyPoints = static_cast<int>(points);
+        customer->accountCreditCents = static_cast<int>(credit);
     }
 
     OrderDetailsInfo getOrderDetails(int orderNumber) const {
@@ -293,6 +332,7 @@ public:
         }
         info.accountCreditReceivedCents = order->getAccountCreditReceivedCents();
         info.pointsReturned = order->getPointsReturnedOnCancellation();
+        info.canCancel = order->canCancel();
 
         info.items.reserve(order->getItems().size());
         for (const OrderItem& item : order->getItems()) {
@@ -389,6 +429,45 @@ public:
         }
     }
 
+    struct PickupOrderInfo {
+        struct Item {
+            std::string name;
+            int quantity;
+        };
+
+        int orderNumber = 0;
+        std::string customerName;
+        std::string placedAt;
+        std::vector<Item> items;
+    };
+
+    std::vector<PickupOrderInfo> getPickupOrders(const AuthService& auth) const {
+        requireCashier(auth);
+
+        std::vector<PickupOrderInfo> result;
+        for (const auto& order : orders) {
+            if (order->getStatus() != Order::Status::Completed) continue;
+
+            PickupOrderInfo info;
+            info.orderNumber = order->getOrderNumber();
+            info.customerName = order->getCustomerName();
+            info.placedAt = order->getSubmittedAtText();
+            for (const auto& item : order->getItems()) {
+                info.items.push_back({item.getName(), item.getQuantity()});
+            }
+            result.push_back(std::move(info));
+        }
+        return result;
+    }
+
+    void markOrderPickedUp(const AuthService& auth, int orderNumber) {
+        requireCashier(auth);
+        Order* order = findStoredOrder(orderNumber);
+        if (!order || !order->markPickedUp()) {
+            throw std::logic_error("This order is no longer ready for pickup.");
+        }
+    }
+
     bool getCurrentOrderDetails(
         const AuthService& auth,
         OrderDetailsInfo& details
@@ -457,6 +536,37 @@ public:
         int unitPriceCents = 0;
         std::string availability;
     };
+
+    struct ManagedMenuItemInfo {
+        int menuItemId;
+        std::string name;
+        std::string category;
+        int priceCents;
+        std::vector<IngredientRequirement> ingredients;
+    };
+
+    std::vector<ManagedMenuItemInfo> getManagedMenu(const AuthService& auth) const {
+        requireManager(auth);
+        std::vector<ManagedMenuItemInfo> result;
+        int id = 1;
+        for (const auto& item : menu.getItems()) {
+            result.push_back({id++, item.getName(), item.getCategory(), item.getPriceCents(),
+                              item.getIngredients()});
+        }
+        return result;
+    }
+
+    void changeMenuItemPrice(const AuthService& auth, int menuItemId, int cents) {
+        requireManager(auth);
+        const auto& item = menuItem(menuItemId);
+        if (cents <= 0 || cents > maximumSubtotal()) {
+            throw std::invalid_argument("Enter a positive price within the supported range.");
+        }
+        if (item.getPriceCents() == cents) return;
+
+        menu.setPriceCents(static_cast<std::size_t>(menuItemId - 1), cents);
+        touchCheckout();
+    }
 
     struct CartItemInfo {
         int menuItemId = 0;
@@ -548,7 +658,7 @@ public:
             row.quantity = line.quantity;
             row.lineTotalCents = item.getPriceCents() * line.quantity;
             row.maximumQuantity = item.getPriceCents() == 0
-                ? std::numeric_limits<int>::max()
+                ? INT_MAX
                 : (maximumSubtotal() - (info.subtotalCents - row.lineTotalCents)) /
                   item.getPriceCents();
             info.items.push_back(row);
@@ -585,7 +695,7 @@ public:
         if (found == updated.end()) {
             updated.push_back(CheckoutLine(menuItemId, quantity));
         } else {
-            if (quantity > std::numeric_limits<int>::max() - found->quantity) {
+            if (quantity > INT_MAX - found->quantity) {
                 throw std::invalid_argument("The item quantity is too large.");
             }
             found->quantity += quantity;
@@ -820,7 +930,7 @@ private:
         //returns the next unused order number after checking for integer overflow
         int largest = 0;
         for (const auto& order : orders) largest = std::max(largest, order->getOrderNumber());
-        if (largest == std::numeric_limits<int>::max()) {
+        if (largest == INT_MAX) {
             throw std::overflow_error("No order numbers are available.");
         }
         return largest + 1;

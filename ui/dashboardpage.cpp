@@ -30,6 +30,7 @@ CustomerDashboard::CustomerDashboard(AuthService& authService,
 
     ui->currentOrderLabel->setText("No current order");
     ui->viewCurrentOrderButton->setEnabled(false);
+    ui->cancelCurrentOrderButton->setEnabled(false);
 }
 
 CustomerDashboard::~CustomerDashboard()
@@ -86,6 +87,11 @@ void CustomerDashboard::populateOrderHistory()
         table->setItem(row, 4, new QTableWidgetItem(
             QString("$%1").arg(order.finalTotalCents / 100.0, 0, 'f', 2)
         ));
+        table->setItem(row, 5, new QTableWidgetItem(
+            order.status == "cancelled"
+                ? QString("$%1").arg(order.accountCreditReceivedCents / 100.0, 0, 'f', 2)
+                : QString()
+        ));
     }
 
     table->setSortingEnabled(sortingEnabled);
@@ -97,6 +103,7 @@ void CustomerDashboard::populateCurrentOrder()
     ui->currentOrderLabel->setText("No current order");
     ui->currentOrderLabel->setToolTip(QString());
     ui->viewCurrentOrderButton->setEnabled(false);
+    ui->cancelCurrentOrderButton->setEnabled(false);
 
     try {
         OrderService::OrderDetailsInfo details;
@@ -111,6 +118,7 @@ void CustomerDashboard::populateCurrentOrder()
                 .arg(details.finalTotalCents / 100.0, 0, 'f', 2)
         );
         ui->viewCurrentOrderButton->setEnabled(true);
+        ui->cancelCurrentOrderButton->setEnabled(details.canCancel);
     }
     catch (const std::exception& error) {
         ui->currentOrderLabel->setText("Unable to load current order");
@@ -181,6 +189,39 @@ void CustomerDashboard::on_viewCurrentOrderButton_clicked()
     catch (const std::exception& error) {
         QMessageBox::warning(this, "Order details",
                              QString::fromUtf8(error.what()));
+    }
+}
+
+void CustomerDashboard::on_cancelCurrentOrderButton_clicked()
+{
+    try {
+        const auto sessionId = authService.getCurrentSessionId();
+        OrderService::OrderDetailsInfo details;
+        if (!orderService.getCurrentOrderDetails(authService, details) ||
+            !details.canCancel) {
+            populateCurrentOrder();
+            QMessageBox::information(this, "Cancel order",
+                                     "You do not have an order available to cancel.");
+            return;
+        }
+
+        const auto answer = QMessageBox::question(
+            this, "Cancel order",
+            QString("Cancel order #%1? Your refund will be added to your account credit.")
+                .arg(details.orderNumber),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No
+        );
+        if (answer != QMessageBox::Yes) return;
+
+        if (authService.getCurrentSessionId() != sessionId) {
+            throw std::logic_error("Your sign-in session changed. Try again.");
+        }
+        orderService.cancelCurrentOrder(authService, details.orderNumber);
+        refresh();
+    }
+    catch (const std::exception& error) {
+        populateCurrentOrder();
+        QMessageBox::warning(this, "Cancel order", QString::fromUtf8(error.what()));
     }
 }
 
@@ -279,4 +320,5 @@ void CustomerDashboard::clear()
     ui->currentOrderLabel->setText("No current order");
     ui->currentOrderLabel->setToolTip(QString());
     ui->viewCurrentOrderButton->setEnabled(false);
+    ui->cancelCurrentOrderButton->setEnabled(false);
 }
