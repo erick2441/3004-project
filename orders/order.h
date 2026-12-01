@@ -26,6 +26,8 @@ private:
     PurchaseType type;
     Status status = Status::Draft;
     std::time_t submittedAt = 0;
+    std::time_t cancelledAt = 0;
+    std::time_t pickedUpAt = 0;
     int taxCents = 0;
     int amountChargedCents = 0;
     int pointsRedeemed = 0;
@@ -326,6 +328,42 @@ public:
         return true;
     }
 
+    bool canCancel() const {
+        return type == PurchaseType::Online && !customerUsername.empty() &&
+               (status == Status::InProgress || status == Status::Completed);
+    }
+
+    std::time_t getCancelledAt() const {
+        return cancelledAt;
+    }
+
+    bool cancel() {
+        if (!canCancel()) return false;
+
+        const std::time_t when = std::time(nullptr);
+        if (when <= 0) {
+            throw std::runtime_error("Could not record the cancellation time.");
+        }
+        cancelledAt = when;
+        status = Status::Cancelled;
+        return true;
+    }
+
+    std::time_t getPickedUpAt() const {
+        return pickedUpAt;
+    }
+
+    bool markPickedUp() {
+        if (status != Status::Completed) return false;
+
+        const std::time_t when = std::time(nullptr);
+        if (when <= 0) {
+            throw std::runtime_error("Could not record the pickup time.");
+        }
+        pickedUpAt = when;
+        status = Status::PickedUp;
+        return true;
+    }
 
 };
 

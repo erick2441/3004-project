@@ -20,6 +20,8 @@ public:
 signals:
     void customerLoginSucceeded();
     void kitchenLoginSucceeded();
+    void cashierLoginSucceeded();
+    void managerLoginSucceeded();
 
 private slots:
     void on_loginButton_clicked();

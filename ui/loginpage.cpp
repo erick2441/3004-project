@@ -48,6 +48,12 @@ void LoginPage::on_loginButton_clicked()
     else if (role == "kitchen staff") {
         emit kitchenLoginSucceeded();
     }
+    else if (role == "cashier") {
+        emit cashierLoginSucceeded();
+    }
+    else if (role == "manager") {
+        emit managerLoginSucceeded();
+    }
     else {
             const auto user = authService.getCurrentUserInfo();
             QMessageBox::information(this, "User identified",

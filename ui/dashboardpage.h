@@ -35,6 +35,7 @@ private slots:
     void on_menuButton_clicked();
     void on_updateInfoButton_clicked();
     void on_viewCurrentOrderButton_clicked();
+    void on_cancelCurrentOrderButton_clicked();
     void on_logoutButton_clicked();
 
 private:

@@ -41,6 +41,10 @@ public:
     const std::string& getName() const { return name; }
     const std::string& getCategory() const { return category; }
     int getPriceCents() const { return priceCents; }
+    void setPriceCents(int cents) {
+        if (cents <= 0) throw std::invalid_argument("Menu prices must be greater than zero.");
+        priceCents = cents;
+    }
     const std::vector<IngredientRequirement>& getIngredients() const { return ingredients; }
 };
 

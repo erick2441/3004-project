@@ -15,7 +15,7 @@
 #include <QTreeWidgetItem>
 
 #include <cmath>
-#include <limits>
+#include <climits>
 #include <map>
 
 namespace {
@@ -57,7 +57,7 @@ OrderPage::OrderPage(AuthService& authService, OrderService& orderService, QWidg
     ui->tableWidget_2->setSortingEnabled(false);
     ui->tableWidget_2->setAlternatingRowColors(true);
 
-    ui->spinBox_3->setRange(1, std::numeric_limits<int>::max());
+    ui->spinBox_3->setRange(1, INT_MAX);
     ui->spinBox_3->setValue(1);
     ui->spinBox_3->setKeyboardTracking(false);
     ui->pointsSpin->setKeyboardTracking(false);
