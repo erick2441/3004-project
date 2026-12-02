@@ -7,6 +7,7 @@
 
 #include "defaultuser.h"
 #include "customer.h"
+#include "database.h"
 
 class AuthService {
 private:
@@ -14,6 +15,7 @@ private:
     std::string currentUsername;
     std::string currentRole;
     unsigned long long sessionId = 0;
+    Database* database = nullptr;
 
     static std::string trimContactText(const std::string& text) {
         //removes leading and trailing whitespace from a contact-information field
@@ -42,6 +44,10 @@ private:
     }
 
 public:
+    void attachDatabase(Database& db) {
+        database = &db;
+    }
+
     void addUser(DefaultUser& user) {
         //registers an editable account after checking login eligibility, required identity, and uniqueness
         if (!user.canLogin()) {
@@ -200,6 +206,9 @@ public:
             throw std::invalid_argument("Enter a home address.");
         }
 
+        if (database) {
+            database->saveCustomerContact(customer.getUsername(), updatedEmail, updatedAddress);
+        }
         customer.updateContactInfo(updatedEmail, updatedAddress);
     }
 

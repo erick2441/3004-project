@@ -232,7 +232,7 @@ public:
             throw std::invalid_argument("invalid tax rate.");
         }
         int subtotal = getSubtotalCents();
-        return subtotal * taxRatePercent / 100;
+        return subtotal / 100 * taxRatePercent + (subtotal % 100 * taxRatePercent + 50) / 100;
     }
 
 

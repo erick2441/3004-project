@@ -18,9 +18,19 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
-    //registers default data, creates the shared-service pages, and connects navigation and sign-out
+    //loads saved data, creates the shared-service pages, and connects navigation and sign-out
     ui->setupUi(this);
-    defaultUsers.registerWith(authService, orderService);
+
+    //restores the menu, accounts, and orders saved in the database
+    orderService.attachDatabase(database);
+    authService.attachDatabase(database);
+    users = database.loadUsers();
+    for (const auto& user : users) {
+        authService.addUser(*user);
+        Customer* customer = dynamic_cast<Customer*>(user.get());
+        if (customer) orderService.registerCustomer(*customer);
+    }
+    orderService.loadOrders();
 
     auto *loginPage = new LoginPage(authService, this);
     auto *customerDashboard = new CustomerDashboard(authService, orderService, this);

@@ -125,63 +125,6 @@ public:
     }
     bool canLogin() const override { return true; }
     std::string getRole() const override { return "customer"; }
-
-    void initializeOrderHistory(const std::vector<Order>& history) {
-        if (registeredWithOrderService || !orders.empty() ||
-            loyaltyPoints != 0 || accountCreditCents != 0) {
-            throw std::invalid_argument(
-                "default history requires a fresh customer."
-            );
-        }
-
-        int points = 0;
-        int creditCents = 0;
-        std::time_t previousTime = 0;
-        std::set<int> orderNumbers;
-
-        for (const Order& order : history) {
-            if (order.getCustomerUsername() != getUsername() ||
-                order.getCustomerName() != getName()) {
-                throw std::invalid_argument("historical order belongs to another customer.");
-            }
-            if (order.getStatus() != Order::Status::PickedUp &&
-                order.getStatus() != Order::Status::Cancelled) {
-                throw std::invalid_argument("history requires picked-up or cancelled orders.");
-            }
-            if (order.getSubmittedAt() < previousTime ||
-                !orderNumbers.insert(order.getOrderNumber()).second) {
-                throw std::invalid_argument("history must be chronological with unique numbers.");
-            }
-            previousTime = order.getSubmittedAt();
-            if (order.getPointsRedeemed() > points ||
-                order.getAccountCreditUsedCents() > creditCents) {
-                throw std::invalid_argument("historical payment exceeds available balance.");
-            }
-
-            points -= order.getPointsRedeemed();
-            creditCents -= order.getAccountCreditUsedCents();
-
-            if (order.getStatus() == Order::Status::Cancelled) {
-                points += order.getPointsReturnedOnCancellation();
-                creditCents += order.getAccountCreditReceivedCents();
-            } else {
-                points += order.getPointsEarned();
-            }
-        }
-
-        std::vector<std::shared_ptr<Order>> initializedOrders;
-        initializedOrders.reserve(history.size());
-
-        for (const Order& order : history) {
-            initializedOrders.push_back(
-                std::make_shared<Order>(order)
-            );
-        }
-
-        orders.swap(initializedOrders);
-        loyaltyPoints = points;
-        accountCreditCents = creditCents;
-    }
 };
 
 #endif

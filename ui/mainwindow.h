@@ -5,7 +5,9 @@
 #include <QScreen>
 #include <QTimer>
 #include <memory>
-#include "defaultusers.h"
+#include <vector>
+#include "database.h"
+#include "defaultuser.h"
 #include "authservice.h"
 #include "orderservice.h"
 
@@ -23,7 +25,8 @@ public:
 
 private:
     std::unique_ptr<Ui::MainWindow> ui;
-    DefaultUsers defaultUsers;
+    Database database;
+    std::vector<std::unique_ptr<DefaultUser>> users;
     AuthService authService;
     OrderService orderService;
 };

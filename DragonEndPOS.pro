@@ -1,4 +1,4 @@
-QT       += core gui
+QT += core gui sql
 
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
@@ -23,6 +23,7 @@ SOURCES += \
 
 HEADERS += \
     controls/authservice.h \
+    controls/database.h \
     controls/orderservice.h \
     menu/cafemenu.h \
     menu/ingredientrequirement.h \
@@ -41,7 +42,6 @@ HEADERS += \
     users/cashier.h \
     users/customer.h \
     users/defaultuser.h \
-    users/defaultusers.h \
     users/kitchenstaff.h \
     users/manager.h
 
@@ -56,6 +56,12 @@ FORMS += \
 RESOURCES += theme/theme.qrc
 
 CONFIG += lrelease
+
+# Copy db to build dir on first build
+copydb.commands = test -f $$OUT_PWD/dragonEndPOS.sqlite3 \
+    || cp $$PWD/dragonEndPOS.sqlite3 $$OUT_PWD/
+QMAKE_EXTRA_TARGETS += copydb
+PRE_TARGETDEPS += copydb
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
