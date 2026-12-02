@@ -13,6 +13,7 @@
 #include "order.h"
 #include "authservice.h"
 #include "cafemenu.h"
+#include "database.h"
 
 /*
  *
@@ -38,6 +39,7 @@ private:
 
     std::vector<std::shared_ptr<Order>> orders;
     std::vector<Customer*> customers;
+    Database* database = nullptr;
 
     static void requireCashier(const AuthService& auth) {
         if (auth.getCurrentRole() != "cashier" || auth.getCurrentUsername().empty()) {
@@ -77,6 +79,23 @@ public:
 
     static constexpr int TAX_RATE_PERCENT = 15;
 
+    void attachDatabase(Database& db)
+    {
+        //selects the database and replaces the in-memory menu with the stored menu items
+        database = &db;
+        menu = db.loadMenu();
+    }
+
+    void loadOrders()
+    {
+        //creates Order objects from the stored orders and shares them with their customers
+        for (const Order& record : database->loadOrders(TAX_RATE_PERCENT)) {
+            Customer* customer = findCustomer(record.getCustomerUsername());
+            const auto order = std::make_shared<Order>(record);
+            customer->orders.push_back(order);
+            orders.push_back(order);
+        }
+    }
     struct OrderItemInfo {
         std::string name;
         int unitPriceCents = 0;
@@ -215,6 +234,13 @@ public:
         }
         order.submit(TAX_RATE_PERCENT);
 
+        if (database) {
+            database->saveNewOrder(
+                order,
+                customer->getLoyaltyPoints() - order.getPointsRedeemed(),
+                customer->getAccountCreditCents() - order.getAccountCreditUsedCents());
+        }
+
         const auto storedOrder = std::make_shared<Order>(order);
 
         orders.reserve(orders.size() + 1);
@@ -261,6 +287,11 @@ public:
             throw std::logic_error("The award would exceed the account's points limit.");
         }
 
+        if (database) {
+            database->saveCompletedOrder(
+                number, order->getCustomerUsername(),
+                customer->getLoyaltyPoints() + pointsEarned);
+        }
         if (!order->complete()) return false;
         if (customer) customer->earnLoyaltyPoints(pointsEarned);
         return true;
@@ -296,6 +327,12 @@ public:
         }
 
         // Validate both balances before changing the order or the customer.
+        if (database) {
+            database->saveCancelledOrder(
+                orderNumber, customer->getUsername(),
+                static_cast<int>(points), static_cast<int>(credit),
+                current.getAccountCreditUsedCents() + current.getAmountChargedCents());
+        }
         if (!current.cancel()) {
             throw std::logic_error("This order is no longer available to cancel.");
         }
@@ -463,6 +500,9 @@ public:
     void markOrderPickedUp(const AuthService& auth, int orderNumber) {
         requireCashier(auth);
         Order* order = findStoredOrder(orderNumber);
+        if (order && order->getStatus() == Order::Status::Completed && database) {
+            database->savePickedUpOrder(orderNumber, std::time(nullptr));
+        }
         if (!order || !order->markPickedUp()) {
             throw std::logic_error("This order is no longer ready for pickup.");
         }
@@ -564,6 +604,7 @@ public:
         }
         if (item.getPriceCents() == cents) return;
 
+        if (database) database->saveMenuItemPrice(menuItemId, cents);
         menu.setPriceCents(static_cast<std::size_t>(menuItemId - 1), cents);
         touchCheckout();
     }
